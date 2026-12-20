@@ -1,0 +1,4 @@
+.direnv
+backups
+target
+__pycache__

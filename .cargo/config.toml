@@ -1,0 +1,9 @@
+[build]
+target = "avr-none"
+
+[unstable]
+build-std = ["core"]
+
+[target.avr-none]
+linker = "avr-gcc"
+rustflags = ["-C", "target-cpu=atmega8a"]
