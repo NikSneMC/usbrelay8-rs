@@ -1,9 +1,9 @@
 [build]
 target = "avr-none"
+rustflags = ["-C", "target-cpu=atmega8a"]
+
+[target.avr-none]
+runner = ["ravedude", "--reset-delay", "0"]
 
 [unstable]
 build-std = ["core"]
-
-[target.avr-none]
-linker = "avr-gcc"
-rustflags = ["-C", "target-cpu=atmega8a"]

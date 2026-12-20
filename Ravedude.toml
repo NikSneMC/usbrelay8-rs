@@ -1,0 +1,13 @@
+[general]
+port = "/dev/ttyUSB0"
+open-console = false
+
+[board]
+name = "USBRelay8 (ATmega8A via ArduinoISP)"
+max-application-size = 8192
+
+[board.avrdude]
+programmer = "stk500v1"
+partno = "m8"
+baudrate = 19200
+do-chip-erase = true

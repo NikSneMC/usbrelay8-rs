@@ -14,12 +14,14 @@
 
       packages = with pkgs; [
         git
+
+        pkgsCross.avr.stdenv.cc
         toolchain
-        just
+        ravedude
+
+        arduino-cli
         python3
         usbrelay
-        avrdude
-        pkgsCross.avr.stdenv.cc
       ];
     in
       pkgs.mkShell {

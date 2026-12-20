@@ -1,4 +1,11 @@
 [toolchain]
 channel = "nightly-2026-12-19"
-components = ["rust-src", "rust-analyzer"]
-profile = "default"
+components = [
+  "rustc",
+  "cargo",
+  "clippy",
+  "rustfmt",
+  "rust-src",
+  "rust-analyzer",
+]
+profile = "minimal"

@@ -7,17 +7,27 @@ pub enum HidRequest<'a> {
     Write(&'a [u8]),
 }
 
+pub enum HidResponse {
+    Ready,
+    Deferred,
+    Stall,
+}
+
 pub struct Hid(());
 
 const PID_SETUP: u8 = 0x2D;
 const NO_MSG: u8 = 0xFF;
-const STALL: u8 = 0xFF;
+const WRITE_STALL: u8 = 0xFF;
+const PID_STALL: u8 = 0x1E;
+const PID_DATA1: u8 = 0x4B;
 
 unsafe extern "C" {
     fn usbInit();
     fn usbPoll();
     static mut usbMsgPtr: *mut u8;
     static mut usbRxToken: u8;
+    static mut usbTxLen: u8;
+    static mut usbTxBuf: [u8; 11];
 }
 
 #[unsafe(no_mangle)]
@@ -40,10 +50,12 @@ static mut CONTEXT: *mut () = ptr::null_mut();
 static mut REPLY: [u8; HID_REPORT_LEN] =
     [0; HID_REPORT_LEN];
 static mut PENDING_LENGTH: u8 = 0;
+static mut DEFERRED_WRITE: bool = false;
 #[unsafe(no_mangle)]
 static mut relay_usb_ep0_inflight: u8 = 0;
 
-type Handler<'a> = dyn FnMut(HidRequest<'_>) -> bool + 'a;
+type Handler<'a> =
+    dyn FnMut(HidRequest<'_>) -> HidResponse + 'a;
 
 struct PollContext<'a>(&'a mut Handler<'a>);
 
@@ -57,7 +69,7 @@ impl Hid {
 
     pub fn poll(
         &mut self,
-        mut handler: impl FnMut(HidRequest<'_>) -> bool,
+        mut handler: impl FnMut(HidRequest<'_>) -> HidResponse,
     ) {
         let mut context = PollContext(&mut handler);
         // SAFETY: this task is the sole poller. The
@@ -72,6 +84,31 @@ impl Hid {
             CONTEXT = ptr::null_mut();
         }
     }
+
+    pub fn complete_write(&mut self, accepted: bool) {
+        // SAFETY: only the HID task accesses this state.
+        // Deferred writes leave EP0 NAKing until
+        // publication. The ISR reads the buffer only after
+        // the TX length is published; a pending new SETUP
+        // also blocks IN.
+        unsafe {
+            if !DEFERRED_WRITE {
+                return;
+            }
+            DEFERRED_WRITE = false;
+            let len = if accepted {
+                let buffer =
+                    (&raw mut usbTxBuf).cast::<u8>();
+                buffer.write_volatile(PID_DATA1);
+                buffer.add(1).write_volatile(0);
+                buffer.add(2).write_volatile(0);
+                4
+            } else {
+                PID_STALL
+            };
+            (&raw mut usbTxLen).write_volatile(len);
+        }
+    }
 }
 
 #[unsafe(no_mangle)]
@@ -81,6 +118,7 @@ unsafe extern "C" fn relay_usb_rx_hook() {
     unsafe {
         if usbRxToken == PID_SETUP {
             PENDING_LENGTH = 0;
+            DEFERRED_WRITE = false;
             (&raw mut relay_usb_ep0_inflight)
                 .write_volatile(0);
         }
@@ -94,6 +132,7 @@ unsafe extern "C" fn relay_usb_reset_hook(reset: u8) {
         // ISR.
         unsafe {
             PENDING_LENGTH = 0;
+            DEFERRED_WRITE = false;
             (&raw mut relay_usb_ep0_inflight)
                 .write_volatile(0);
         }
@@ -154,19 +193,22 @@ unsafe extern "C" fn usbFunctionWrite(
         let pending = PENDING_LENGTH;
         PENDING_LENGTH = 0;
         if pending == 0 {
-            return 1;
+            return 0;
         }
         if pending != len {
-            return STALL;
+            return WRITE_STALL;
         }
         let context =
             &mut *CONTEXT.cast::<PollContext<'_>>();
         let report =
             slice::from_raw_parts(data, len as usize);
-        if (context.0)(HidRequest::Write(report)) {
-            1
-        } else {
-            STALL
+        match (context.0)(HidRequest::Write(report)) {
+            HidResponse::Ready => 1,
+            HidResponse::Deferred => {
+                DEFERRED_WRITE = true;
+                0
+            },
+            HidResponse::Stall => WRITE_STALL,
         }
     }
 }
