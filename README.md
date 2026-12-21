@@ -8,8 +8,8 @@ All byte values in the tables are hexadecimal.
 
 | Opcode | Channel        | Action              |
 | ------ | -------------- | ------------------- |
-| `FF`   | `01`–`08`      | Turn one relay on   |
-| `FD`   | `01`–`08`      | Turn one relay off  |
+| `FF`   | `01`-`08`      | Turn one relay on   |
+| `FD`   | `01`-`08`      | Turn one relay off  |
 | `FE`   | `00` (ignored) | Turn all relays on  |
 | `FC`   | `00` (ignored) | Turn all relays off |
 
@@ -23,13 +23,13 @@ Use HID feature reports on interface 0. `SET_REPORT` sends the opcode in the fir
 
 ## Boot mode selection
 
-Install a 10 kΩ pull-down from PB3/MOSI to relay board GND. At boot, the firmware samples PB3 with its internal pull-up disabled. With no transmitter connected, the pull-down selects USB HID. With a powered UART adapter driving its TXD idle-high on PB3, the firmware selects UART, even if a USB host is connected. The selection stays fixed until reset.
+Install a 10 kΩ pull-down from PB3/MOSI to relay board GND. At boot, the firmware samples PB3 with its internal pull-up disabled. Low selects USB HID. A UART transmitter driving PB3 idle-high selects UART, even if a USB host is connected. The selection stays fixed until reset.
 
-For ISP flashing, leave the 10 kΩ resistor in place but disconnect the adapter's TXD from PB3/MOSI so it cannot contend with the programmer.
+For ISP flashing, leave the 10 kΩ resistor in place but disconnect UART transmitter from PB3/MOSI so it cannot contend with the programmer.
 
 ## UART
 
-The current firmware uses **2400 baud, 8N1** on PB3/MOSI (relay board RX) and PB4/MISO (relay board TX). Use a shared ground.
+Use any logic-level UART interface compatible with the relay board's signal levels. Connect its TX to PB3/MOSI (relay board RX), its RX to PB4/MISO (relay board TX), and share ground. Configure the interface for **2400 baud, 8N1** with no flow control. If using a USB-to-UART adapter, substitute the serial device assigned by your system.
 
 - Request: `A5 opcode channel checksum`. The checksum is `A5 XOR opcode XOR channel`. Use `00 00` for opcode and channel to read status without changing any outputs.
 - Reply: `5A result mask checksum`. The checksum is `5A XOR result XOR mask`. Result `00` means success; `01` means the request was rejected. The mask is the board's reported output state, not a measurement of relay contact continuity.

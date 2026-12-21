@@ -22,6 +22,7 @@
         arduino-cli
         python3
         usbrelay
+        socat
       ];
     in
       pkgs.mkShell {
